@@ -87,7 +87,7 @@ export function AppSidebar({ open, onClose }: SidebarProps) {
           <div className="rounded-md border bg-muted/40 p-3">
             <p className="text-xs font-medium">Sample project</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Built with React, Vite, TanStack and Recharts. Sample project: fictional data in your own demo workspace.
+              Built with React, Vite, TanStack and Recharts. Fictional data in your own demo workspace.
             </p>
           </div>
         </div>
