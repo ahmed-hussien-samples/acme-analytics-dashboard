@@ -198,13 +198,15 @@ export default function UsersPage() {
 
   const data = useMemo(() => users.data ?? [], [users.data]);
 
+  const columnFilters = useMemo(() => (roleFilter === "all" ? [] : [{ id: "role", value: roleFilter }]), [roleFilter]);
+
   const table = useReactTable({
     data,
     columns,
     state: {
       sorting,
       globalFilter,
-      columnFilters: roleFilter === "all" ? [] : [{ id: "role", value: roleFilter }],
+      columnFilters,
     },
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,

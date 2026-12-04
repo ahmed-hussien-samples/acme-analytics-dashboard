@@ -126,12 +126,14 @@ export default function OrdersPage() {
 
   const data = useMemo(() => orders.data ?? [], [orders.data]);
 
+  const columnFilters = useMemo(() => (statusFilter === "all" ? [] : [{ id: "status", value: statusFilter }]), [statusFilter]);
+
   const table = useReactTable({
     data,
     columns,
     state: {
       sorting,
-      columnFilters: statusFilter === "all" ? [] : [{ id: "status", value: statusFilter }],
+      columnFilters,
     },
     onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
