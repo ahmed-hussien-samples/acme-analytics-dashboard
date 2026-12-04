@@ -1,4 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Switch } from "@/components/ui/switch";
+import type { RolePermission } from "@/lib/types";
 import { Check, Pencil, ShieldCheck, Users, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
@@ -50,6 +53,45 @@ function PermissionMark({ allowed }: { allowed: boolean }) {
   );
 }
 
+function RoleDialog({ name, perms }: { name: string; perms: RolePermission[] }) {
+  const qc = useQueryClient();
+  const key = name.toLowerCase() as "admin" | "editor" | "viewer";
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Record<string, boolean>>({});
+  const m = useMutation({
+    mutationFn: () => api.saveRole(name, draft),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["rolePermissions"] }); qc.invalidateQueries({ queryKey: ["activity"] }); setOpen(false); },
+  });
+  const locked = key === "admin";
+  return (
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) setDraft(Object.fromEntries(perms.map((p) => [p.capability, p[key]]))); }}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" className="mt-4">Edit role</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit {name} role</DialogTitle>
+          <DialogDescription>
+            {locked ? "Admin always has every capability." : "Toggle what this role can do. Saved to your demo workspace."}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          {perms.map((p) => (
+            <label key={p.capability} className="flex items-center justify-between gap-3 text-sm">
+              <span>{p.capability}</span>
+              <Switch checked={locked ? true : !!draft[p.capability]} disabled={locked} onCheckedChange={(v) => setDraft((d) => ({ ...d, [p.capability]: v }))} aria-label={p.capability} />
+            </label>
+          ))}
+        </div>
+        {m.error && <p className="text-sm text-destructive">{(m.error as Error).message}</p>}
+        <DialogFooter>
+          <Button disabled={locked || m.isPending} onClick={() => m.mutate()}>Save changes</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function RolesPage() {
   const users = useQuery({ queryKey: ["users"], queryFn: api.getUsers });
   const permissions = useQuery({ queryKey: ["rolePermissions"], queryFn: api.getRolePermissions });
@@ -80,29 +122,7 @@ export default function RolesPage() {
             </CardHeader>
             <CardContent>
               <p className="text-sm text-muted-foreground">{role.description}</p>
-              <Dialog>
-                <DialogTrigger asChild>
-                  <Button variant="outline" size="sm" className="mt-4">
-                    Edit role
-                  </Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>Edit {role.name} role</DialogTitle>
-                    <DialogDescription>
-                      Changes here are illustrative only in this sample project. No data is
-                      persisted.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <p className="text-sm text-muted-foreground">
-                    In a production build this dialog would toggle the capabilities listed in the
-                    permissions matrix below and save them to the workspace API.
-                  </p>
-                  <DialogFooter>
-                    <Button>Save changes</Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
+              <RoleDialog name={role.name} perms={permissions.data ?? []} />
             </CardContent>
           </Card>
         ))}

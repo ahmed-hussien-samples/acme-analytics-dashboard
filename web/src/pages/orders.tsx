@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   flexRender,
   getCoreRowModel,
@@ -11,6 +11,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { ArrowUpDown } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import type { Order, OrderStatus } from "@/lib/types";
@@ -34,6 +35,26 @@ const statusVariant: Record<OrderStatus, "success" | "warning" | "info" | "destr
   Refunded: "info",
   Failed: "destructive",
 };
+
+function OrderActions({ order }: { order: Order }) {
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: (status: string) => api.updateOrder(order.id, status),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["orders"] }); qc.invalidateQueries({ queryKey: ["activity"] }); },
+    onError: (e: Error) => window.alert(e.message),
+  });
+  if (order.status === "Refunded") return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><Button variant="outline" size="sm">Update</Button></DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {order.status !== "Paid" && <DropdownMenuItem onSelect={() => m.mutate("Paid")}>Mark as paid</DropdownMenuItem>}
+        {order.status === "Pending" && <DropdownMenuItem onSelect={() => m.mutate("Failed")}>Mark as failed</DropdownMenuItem>}
+        {order.status === "Paid" && <DropdownMenuItem className="text-destructive" onSelect={() => m.mutate("Refunded")}>Refund order</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 const columns: ColumnDef<Order>[] = [
   {
@@ -87,6 +108,7 @@ const columns: ColumnDef<Order>[] = [
       <span className="text-muted-foreground">{formatDate(row.original.date)}</span>
     ),
   },
+  { id: "actions", cell: ({ row }) => <div className="text-right"><OrderActions order={row.original} /></div> },
 ];
 
 const statusTabs: Array<{ value: string; label: string }> = [

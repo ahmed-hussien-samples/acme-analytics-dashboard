@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   flexRender,
   getCoreRowModel,
@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
@@ -117,7 +118,18 @@ const columns: ColumnDef<User>[] = [
   },
   {
     id: "actions",
-    cell: () => (
+    cell: ({ row }) => <RowActions user={row.original} />,
+  },
+];
+
+function RowActions({ user }: { user: User }) {
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: (b: { role?: string; status?: string }) => api.updateUser(user.id, b),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["users"] }); qc.invalidateQueries({ queryKey: ["activity"] }); },
+    onError: (e: Error) => window.alert(e.message),
+  });
+  return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" aria-label="Row actions">
@@ -127,14 +139,56 @@ const columns: ColumnDef<User>[] = [
         <DropdownMenuContent align="end">
           <DropdownMenuLabel>Actions</DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuItem>View profile</DropdownMenuItem>
-          <DropdownMenuItem>Edit role</DropdownMenuItem>
-          <DropdownMenuItem className="text-destructive">Suspend user</DropdownMenuItem>
+          {(["Admin", "Editor", "Viewer"] as const).filter((r) => r !== user.role).map((r) => (
+            <DropdownMenuItem key={r} onSelect={() => m.mutate({ role: r })}>Make {r}</DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          {user.status === "Suspended" ? (
+            <DropdownMenuItem onSelect={() => m.mutate({ status: "Active" })}>Reactivate user</DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem className="text-destructive" onSelect={() => m.mutate({ status: "Suspended" })}>Suspend user</DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
-    ),
-  },
-];
+  );
+}
+
+function InviteDialog() {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState("Viewer");
+  const m = useMutation({
+    mutationFn: () => api.inviteUser({ name, email, role }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["users"] }); qc.invalidateQueries({ queryKey: ["activity"] }); setOpen(false); setName(""); setEmail(""); setRole("Viewer"); },
+  });
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild><Button size="sm">Invite member</Button></DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Invite a team member</DialogTitle>
+          <DialogDescription>Adds a member with Invited status to this demo workspace. No email is sent.</DialogDescription>
+        </DialogHeader>
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
+          <Input placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} required />
+          <Input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <Select value={role} onValueChange={setRole}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="Admin">Admin</SelectItem>
+              <SelectItem value="Editor">Editor</SelectItem>
+              <SelectItem value="Viewer">Viewer</SelectItem>
+            </SelectContent>
+          </Select>
+          {m.error && <p className="text-sm text-destructive">{(m.error as Error).message}</p>}
+          <DialogFooter><Button type="submit" disabled={m.isPending}>Send invite</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export default function UsersPage() {
   const users = useQuery({ queryKey: ["users"], queryFn: api.getUsers });
@@ -194,6 +248,7 @@ export default function UsersPage() {
           <p className="text-sm text-muted-foreground sm:ml-auto">
             {table.getFilteredRowModel().rows.length} of {data.length} members
           </p>
+          <InviteDialog />
         </div>
 
         <div className="rounded-md border">
